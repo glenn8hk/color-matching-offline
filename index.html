@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<title>調色配對 · 離線小遊戲</title>
+<style>
+  :root{
+    --bg:#f6f1e7; --card:#fffdf8; --ink:#2b2722; --muted:#7a7167; --line:#e6dccb;
+    --accent:#2f6f8f; --accent2:#c8553d; --shadow:0 2px 10px rgba(60,45,25,.10);
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang HK","PingFang TC","Hiragino Sans CNS","Noto Sans CJK TC","Microsoft JhengHei",sans-serif;}
+  body{padding:max(10px,env(safe-area-inset-top)) 12px max(16px,env(safe-area-inset-bottom));}
+  .wrap{max-width:520px;margin:0 auto}
+  header{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:2px 2px 8px}
+  h1{font-size:20px;margin:0;letter-spacing:.5px}
+  header .sub{font-size:12px;color:var(--muted)}
+  .modes{display:flex;gap:6px;margin-bottom:10px}
+  .modes button{flex:1;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:8px 6px;font-size:14px;cursor:pointer}
+  .modes button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+  .custom{display:none;gap:6px;align-items:center;margin:-2px 0 10px;flex-wrap:wrap}
+  .custom.show{display:flex}
+  .custom input[type=text]{flex:1;min-width:110px;font-size:16px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:#fff;text-transform:uppercase}
+  .custom input[type=color]{width:44px;height:40px;border:1px solid var(--line);border-radius:10px;background:#fff;padding:2px}
+  .custom button{border:0;background:var(--accent);color:#fff;border-radius:10px;padding:9px 14px;font-size:14px;cursor:pointer}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:10px}
+  .swatches{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .sw{border-radius:12px;overflow:hidden;border:1px solid var(--line);background:#fff}
+  .sw .chip{height:92px}
+  .sw .lab{display:flex;justify-content:space-between;align-items:center;padding:5px 8px;font-size:13px}
+  .sw .lab small{color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}
+  .bowlWrap{margin-top:10px;position:relative}
+  canvas{display:block;width:100%;height:auto;border-radius:14px;touch-action:none;cursor:crosshair;background:#efe6d6}
+  .hint{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);text-align:center;color:#8a7f70;font-size:14px;pointer-events:none;padding:0 20px}
+  .palette{display:grid;grid-template-columns:repeat(9,1fr);gap:6px;margin-top:10px}
+  .paint{border:0;background:transparent;padding:0;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:3px;color:var(--ink)}
+  .paint .jar{width:100%;aspect-ratio:1/1;border-radius:50%;border:2px solid rgba(0,0,0,.12);box-shadow:inset 0 -4px 6px rgba(0,0,0,.18), inset 0 3px 4px rgba(255,255,255,.35);transition:transform .08s}
+  .paint:active .jar{transform:scale(.9)}
+  .paint span{font-size:12px}
+  .paint small{font-size:9px;color:var(--muted);margin-top:-3px}
+  .actions{display:grid;grid-template-columns:1fr 1fr 1.4fr;gap:8px;margin-top:10px}
+  .actions button,.row button{border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:12px;padding:12px 8px;font-size:15px;cursor:pointer}
+  .actions button:disabled{opacity:.4;cursor:default}
+  .actions .done{background:var(--accent2);border-color:var(--accent2);color:#fff;font-weight:600}
+  .row{display:flex;gap:8px;margin-top:8px}
+  .row button{flex:1}
+  .row .next{background:var(--ink);color:#fff;border-color:var(--ink)}
+  .meta{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-top:8px;padding:0 2px}
+  .result{display:none;margin-top:10px;padding:12px;border-radius:14px;background:#fff;border:1px solid var(--line)}
+  .result.show{display:block}
+  .score{display:flex;align-items:baseline;gap:8px}
+  .score b{font-size:34px;line-height:1}
+  .score span{color:var(--muted);font-size:13px}
+  .grade{font-size:16px;font-weight:600;margin:4px 0 6px}
+  .cmp{display:flex;height:34px;border-radius:8px;overflow:hidden;border:1px solid var(--line);margin:6px 0}
+  .cmp div{flex:1}
+  .tips{margin:6px 0 0;padding-left:18px;font-size:14px;line-height:1.55}
+  details{margin-top:12px;font-size:13px;color:var(--muted)}
+  details p{line-height:1.6}
+  .foot{margin-top:10px;font-size:11px;color:var(--muted);text-align:center}
+  @media (max-width:360px){ .paint span{font-size:11px} .sw .chip{height:76px} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>🎨 調色配對</h1>
+    <div class="sub">離線小遊戲 · Offline</div>
+  </header>
+
+  <div class="modes" role="tablist">
+    <button id="mPractice" class="on" type="button">練習 · Practice</button>
+    <button id="mCustom" type="button">自訂色碼 · Custom HEX</button>
+  </div>
+  <div class="custom" id="customBox">
+    <input type="color" id="picker" value="#c8785a" aria-label="揀顏色">
+    <input type="text" id="hexIn" value="#C8785A" maxlength="7" inputmode="text" autocapitalize="characters" spellcheck="false" aria-label="HEX 色碼">
+    <button id="hexGo" type="button">設定目標</button>
+  </div>
+
+  <div class="card">
+    <div class="swatches">
+      <div class="sw"><div class="chip" id="targetChip"></div><div class="lab"><span>目標 Target</span><small id="targetHex"></small></div></div>
+      <div class="sw"><div class="chip" id="mixChip"></div><div class="lab"><span>你的顏色 Yours</span><small id="mixHex"></small></div></div>
+    </div>
+
+    <div class="bowlWrap">
+      <canvas id="bowl" aria-label="調色盤"></canvas>
+      <div class="hint" id="hint">㩒下面嘅顏料，加一點落調色盤<br>Tap a paint below to add a dab</div>
+    </div>
+
+    <div class="palette" id="palette"></div>
+
+    <div class="actions">
+      <button id="undo" type="button">↶ 復原 Undo</button>
+      <button id="reset" type="button">⟲ 清空 Reset</button>
+      <button id="done" class="done" type="button">完成 Done</button>
+    </div>
+    <div class="row">
+      <button id="next" class="next" type="button">下一題 Next ›</button>
+    </div>
+    <div class="meta"><span id="dabInfo">已加 0 點 · 0 dabs</span><span id="bestInfo"></span></div>
+
+    <div class="result" id="result" aria-live="polite">
+      <div class="score"><b id="scoreVal">0%</b><span id="deVal"></span></div>
+      <div class="grade" id="grade"></div>
+      <div class="cmp"><div id="cmpA"></div><div id="cmpB"></div></div>
+      <ul class="tips" id="tips"></ul>
+    </div>
+  </div>
+
+  <details>
+    <summary>玩法 How to play</summary>
+    <p>1. 睇目標顏色，㩒下面九種顏料，每㩒一下加一點。<br>
+       2. 喺調色盤上用手指或滑鼠拖動，將顏料攪勻。<br>
+       3. 攪勻之後㩒「完成」，會用 CIE Lab ΔE 計相似度（0–100%），並提示偏淺、偏深或者偏向邊隻色。<br>
+       4. 「復原」取消最後一點，「清空」重新開始，「下一題」換新目標。<br>
+       顏料好似真顏料咁混合：藍加黃會變綠，唔會變灰。所有嘢都喺你部機計，唔使網絡。</p>
+    <p>Tap paints to add dabs, drag on the palette to stir, then press Done to score. Blue + yellow makes green, like real paint.</p>
+  </details>
+  <div class="foot">原創離線遊戲 · Original offline game</div>
+</div>
+
+<script>
+(function(){
+"use strict";
+
+/* ---------- paints ---------- */
+// Reflectance colour of each paint (sRGB). Mixing uses single-constant Kubelka–Munk per channel.
+var PAINTS = [
+  {id:"white",  zh:"白", en:"White",  rgb:[252,252,250]},
+  {id:"black",  zh:"黑", en:"Black",  rgb:[46,46,50]},
+  {id:"red",    zh:"紅", en:"Red",    rgb:[214,30,60]},
+  {id:"yellow", zh:"黃", en:"Yellow", rgb:[248,206,20]},
+  {id:"blue",   zh:"藍", en:"Blue",   rgb:[36,70,190]},
+  {id:"green",  zh:"綠", en:"Green",  rgb:[30,130,70]},
+  {id:"orange", zh:"橙", en:"Orange", rgb:[240,110,24]},
+  {id:"purple", zh:"紫", en:"Purple", rgb:[120,50,160]},
+  {id:"brown",  zh:"啡", en:"Brown",  rgb:[120,70,40]}
+];
+var BOARD = [236,228,214]; // empty palette colour
+
+function ks(r){ r = Math.max(r, 0.004); return (1-r)*(1-r)/(2*r); }
+function invKS(k){ return 1 + k - Math.sqrt(k*k + 2*k); }
+var KS = PAINTS.map(function(p){ return p.rgb.map(function(c){ return ks(c/255); }); });
+
+// counts: array of dab counts per paint -> mixed sRGB 0..255
+function mixCounts(counts){
+  var tot = 0, i, c;
+  for(i=0;i<counts.length;i++) tot += counts[i];
+  if(!tot) return BOARD.slice();
+  var out = [0,0,0];
+  for(c=0;c<3;c++){
+    var acc = 0;
+    for(i=0;i<counts.length;i++) acc += counts[i]*KS[i][c];
+    out[c] = Math.round(255*invKS(acc/tot));
+  }
+  return out;
+}
+
+/* ---------- colour maths ---------- */
+function lin(c){ c/=255; return c<=0.04045 ? c/12.92 : Math.pow((c+0.055)/1.055, 2.4); }
+function rgbToLab(rgb){
+  var r=lin(rgb[0]), g=lin(rgb[1]), b=lin(rgb[2]);
+  var x=(0.4124564*r+0.3575761*g+0.1804375*b)/0.95047;
+  var y=(0.2126729*r+0.7151522*g+0.0721750*b);
+  var z=(0.0193339*r+0.1191920*g+0.9503041*b)/1.08883;
+  function f(t){ return t>0.008856 ? Math.cbrt(t) : (7.787*t + 16/116); }
+  var fx=f(x), fy=f(y), fz=f(z);
+  return [116*fy-16, 500*(fx-fy), 200*(fy-fz)];
+}
+// CIEDE2000
+function deltaE00(l1, l2){
+  var L1=l1[0],a1=l1[1],b1=l1[2],L2=l2[0],a2=l2[1],b2=l2[2];
+  var rad=Math.PI/180, deg=180/Math.PI;
+  var C1=Math.sqrt(a1*a1+b1*b1), C2=Math.sqrt(a2*a2+b2*b2);
+  var Cb=(C1+C2)/2, Cb7=Math.pow(Cb,7);
+  var G=0.5*(1-Math.sqrt(Cb7/(Cb7+Math.pow(25,7))));
+  var a1p=(1+G)*a1, a2p=(1+G)*a2;
+  var C1p=Math.sqrt(a1p*a1p+b1*b1), C2p=Math.sqrt(a2p*a2p+b2*b2);
+  function hp(ap,bp){ if(ap===0&&bp===0) return 0; var h=Math.atan2(bp,ap)*deg; return h<0?h+360:h; }
+  var h1p=hp(a1p,b1), h2p=hp(a2p,b2);
+  var dLp=L2-L1, dCp=C2p-C1p;
+  var dhp=0;
+  if(C1p*C2p!==0){ dhp=h2p-h1p; if(dhp>180) dhp-=360; else if(dhp<-180) dhp+=360; }
+  var dHp=2*Math.sqrt(C1p*C2p)*Math.sin(dhp*rad/2);
+  var Lbp=(L1+L2)/2, Cbp=(C1p+C2p)/2;
+  var hbp;
+  if(C1p*C2p===0) hbp=h1p+h2p;
+  else { hbp=(h1p+h2p)/2; if(Math.abs(h1p-h2p)>180){ hbp += (h1p+h2p<360)?180:-180; } }
+  var T=1-0.17*Math.cos((hbp-30)*rad)+0.24*Math.cos(2*hbp*rad)+0.32*Math.cos((3*hbp+6)*rad)-0.20*Math.cos((4*hbp-63)*rad);
+  var dTheta=30*Math.exp(-Math.pow((hbp-275)/25,2));
+  var Cbp7=Math.pow(Cbp,7);
+  var Rc=2*Math.sqrt(Cbp7/(Cbp7+Math.pow(25,7)));
+  var Sl=1+0.015*Math.pow(Lbp-50,2)/Math.sqrt(20+Math.pow(Lbp-50,2));
+  var Sc=1+0.045*Cbp, Sh=1+0.015*Cbp*T;
+  var Rt=-Math.sin(2*dTheta*rad)*Rc;
+  var x=dLp/Sl, y=dCp/Sc, z=dHp/Sh;
+  return Math.sqrt(x*x+y*y+z*z+Rt*y*z);
+}
+function scoreFromDE(de){
+  // 0 difference = 100%. Gentle curve: dE 2 ≈ 94%, dE 5 ≈ 86%, dE 10 ≈ 74%, dE 20 ≈ 55%.
+  var s = 100*Math.exp(-de/33);
+  return Math.max(0, Math.min(100, s));
+}
+function hex(rgb){ return "#"+rgb.map(function(v){ v=Math.max(0,Math.min(255,Math.round(v))); var s=v.toString(16).toUpperCase(); return s.length<2?"0"+s:s; }).join(""); }
+function parseHex(s){
+  s=(s||"").trim().replace(/^#/,"");
+  if(/^[0-9a-fA-F]{3}$/.test(s)) s=s[0]+s[0]+s[1]+s[1]+s[2]+s[2];
+  if(!/^[0-9a-fA-F]{6}$/.test(s)) return null;
+  return [parseInt(s.slice(0,2),16),parseInt(s.slice(2,4),16),parseInt(s.slice(4,6),16)];
+}
+function css(rgb){ return "rgb("+rgb[0]+","+rgb[1]+","+rgb[2]+")"; }
+
+/* ---------- state ---------- */
+var state = {
+  mode:"practice",
+  target:[200,120,90],
+  dabs:[],          // paint indices in order added
+  counts:PAINTS.map(function(){return 0;}),
+  blobs:[],         // visual dabs {x,y,r,paint}
+  submitted:false,
+  best:null
+};
+try{ var b=localStorage.getItem("cm_best_practice"); if(b!==null) state.best=parseFloat(b); }catch(e){}
+
+var $ = function(id){ return document.getElementById(id); };
+var canvas=$("bowl"), ctx=canvas.getContext("2d");
+var W=0,H=0,DPR=1;
+
+function resize(){
+  var rect = canvas.getBoundingClientRect();
+  DPR = Math.min(window.devicePixelRatio||1, 2.5);
+  var cssW = rect.width || 320;
+  var cssH = Math.round(Math.max(190, Math.min(cssW*0.62, 300)));
+  canvas.style.height = cssH+"px";
+  W = Math.round(cssW); H = cssH;
+  canvas.width = Math.round(W*DPR); canvas.height = Math.round(H*DPR);
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  redraw();
+}
+
+function currentMix(){ return mixCounts(state.counts); }
+
+/* ---------- drawing ---------- */
+function drawBoard(){
+  ctx.fillStyle = css(BOARD);
+  ctx.fillRect(0,0,W,H);
+  // subtle palette shading
+  var g = ctx.createRadialGradient(W*0.5,H*0.45,10,W*0.5,H*0.5,Math.max(W,H)*0.7);
+  g.addColorStop(0,"rgba(255,255,255,.25)"); g.addColorStop(1,"rgba(90,70,40,.10)");
+  ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+}
+function drawBlob(bl){
+  var p = PAINTS[bl.paint].rgb;
+  var g = ctx.createRadialGradient(bl.x-bl.r*0.25, bl.y-bl.r*0.25, bl.r*0.1, bl.x, bl.y, bl.r);
+  g.addColorStop(0, css([Math.min(255,p[0]+25),Math.min(255,p[1]+25),Math.min(255,p[2]+25)]));
+  g.addColorStop(0.75, css(p));
+  g.addColorStop(1, "rgba("+p[0]+","+p[1]+","+p[2]+",0)");
+  ctx.fillStyle=g;
+  ctx.beginPath(); ctx.arc(bl.x, bl.y, bl.r, 0, Math.PI*2); ctx.fill();
+}
+function redraw(){
+  drawBoard();
+  for(var i=0;i<state.blobs.length;i++) drawBlob(state.blobs[i]);
+  $("hint").style.display = state.dabs.length ? "none" : "block";
+}
+
+function addDab(pi){
+  state.dabs.push(pi);
+  state.counts[pi]++;
+  var r = Math.max(16, Math.min(W,H)*0.11);
+  // place new dabs in a loose spiral so they don't all overlap
+  var n = state.blobs.length;
+  var ang = n*2.39996, rad = Math.min(Math.min(W,H)*0.36, 14*Math.sqrt(n));
+  var x = W/2 + Math.cos(ang)*rad + (Math.random()-0.5)*8;
+  var y = H/2 + Math.sin(ang)*rad*0.8 + (Math.random()-0.5)*8;
+  x = Math.max(r*0.6, Math.min(W-r*0.6, x)); y = Math.max(r*0.6, Math.min(H-r*0.6, y));
+  state.blobs.push({x:x,y:y,r:r,paint:pi});
+  drawBlob(state.blobs[state.blobs.length-1]);
+  $("hint").style.display="none";
+  afterChange();
+}
+function rebuildBlobs(){
+  // used by undo/reset: re-place remaining dabs deterministically-ish
+  var old = state.blobs;
+  state.blobs = [];
+  var savedRandom = null;
+  for(var i=0;i<state.dabs.length;i++){
+    var pi=state.dabs[i];
+    if(old[i] && old[i].paint===pi){ state.blobs.push(old[i]); continue; }
+    var r = Math.max(16, Math.min(W,H)*0.11);
+    var n = state.blobs.length, ang=n*2.39996, rad=Math.min(Math.min(W,H)*0.36, 14*Math.sqrt(n));
+    state.blobs.push({x:W/2+Math.cos(ang)*rad, y:H/2+Math.sin(ang)*rad*0.8, r:r, paint:pi});
+  }
+  redraw();
+}
+
+/* ---------- stirring (smudge) ---------- */
+var brush = document.createElement("canvas");
+var bctx = brush.getContext("2d");
+var stirring=false, last=null;
+function brushRadius(){ return Math.max(14, Math.min(W,H)*0.085); }
+function stamp(x,y){
+  var R = brushRadius();
+  var size = Math.ceil(R*2)+2;
+  if(brush.width!==size){ brush.width=size; brush.height=size; }
+  // pick up pixels under the brush at the previous point, paint them softly at the new point
+  var src = last || {x:x,y:y};
+  bctx.setTransform(1,0,0,1,0,0);
+  bctx.globalCompositeOperation="source-over";
+  bctx.clearRect(0,0,size,size);
+  bctx.save();
+  bctx.beginPath(); bctx.arc(size/2,size/2,R*DPR,0,Math.PI*2); bctx.clip();
+  bctx.drawImage(canvas, (src.x-R)*DPR, (src.y-R)*DPR, R*2*DPR, R*2*DPR, 0, 0, size, size);
+  bctx.restore();
+  ctx.save();
+  ctx.beginPath(); ctx.arc(x,y,R,0,Math.PI*2); ctx.clip();
+  ctx.globalAlpha = 0.72;
+  ctx.drawImage(brush, x-R, y-R, R*2, R*2);
+  // gradually pull the stirred paint toward the true mixed colour
+  var m = currentMix();
+  var g = ctx.createRadialGradient(x, y, R*0.2, x, y, R);
+  g.addColorStop(0, "rgba("+m[0]+","+m[1]+","+m[2]+",0.16)");
+  g.addColorStop(1, "rgba("+m[0]+","+m[1]+","+m[2]+",0)");
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = g;
+  ctx.fillRect(x-R, y-R, R*2, R*2);
+  ctx.restore();
+  ctx.globalAlpha = 1;
+}
+function pos(e){
+  var r = canvas.getBoundingClientRect();
+  return {x:(e.clientX-r.left)*(W/r.width), y:(e.clientY-r.top)*(H/r.height)};
+}
+canvas.addEventListener("pointerdown", function(e){
+  if(!state.dabs.length) return;
+  stirring=true; last=pos(e);
+  try{ canvas.setPointerCapture(e.pointerId); }catch(err){}
+  e.preventDefault();
+});
+canvas.addEventListener("pointermove", function(e){
+  if(!stirring) return;
+  var p = pos(e);
+  var dx=p.x-last.x, dy=p.y-last.y, d=Math.sqrt(dx*dx+dy*dy);
+  var step = brushRadius()*0.35;
+  var n = Math.max(1, Math.ceil(d/step));
+  for(var i=1;i<=n;i++){
+    var x=last.x+dx*i/n, y=last.y+dy*i/n;
+    var prev = last;
+    stamp(x,y);
+    last={x:x,y:y};
+  }
+  e.preventDefault();
+});
+function endStir(){ stirring=false; }
+canvas.addEventListener("pointerup", endStir);
+canvas.addEventListener("pointercancel", endStir);
+canvas.addEventListener("pointerleave", function(){ if(!canvas.hasPointerCapture) endStir(); });
+
+/* ---------- targets ---------- */
+function randomTarget(){
+  // Build a target from a random recipe so it is always reachable.
+  for(var tries=0; tries<40; tries++){
+    var counts = PAINTS.map(function(){return 0;});
+    var k = 1 + Math.floor(Math.random()*3.2); // 1..4 paints
+    var pool = [0,1,2,3,4,5,6,7,8];
+    // white often included to give tints; black less often
+    for(var j=0;j<k;j++){
+      var idx = Math.floor(Math.random()*pool.length);
+      var pi = pool.splice(idx,1)[0];
+      var amt;
+      if(pi===0) amt = 2+Math.floor(Math.random()*14);
+      else if(pi===1) amt = 1+Math.floor(Math.random()*2);
+      else amt = 1+Math.floor(Math.random()*6);
+      counts[pi]+=amt;
+    }
+    if(Math.random()<0.45 && counts[0]===0) counts[0] += 1+Math.floor(Math.random()*8);
+    var c = mixCounts(counts);
+    var lab = rgbToLab(c);
+    if(lab[0] < 12) continue; // too close to black to be fun
+    if(deltaE00(lab, rgbToLab(state.target)) < 8) continue; // not too similar to previous
+    return c;
+  }
+  return mixCounts([3,0,2,1,0,0,0,0,0]);
+}
+
+/* ---------- UI ---------- */
+function refreshSwatches(){
+  var m = currentMix();
+  $("targetChip").style.background = css(state.target);
+  $("targetHex").textContent = hex(state.target);
+  $("mixChip").style.background = css(m);
+  $("mixHex").textContent = state.dabs.length ? hex(m) : "—";
+  var n = state.dabs.length;
+  $("dabInfo").textContent = "已加 "+n+" 點 · "+n+" dab"+(n===1?"":"s");
+  $("undo").disabled = !n;
+  $("reset").disabled = !n;
+  $("bestInfo").textContent = (state.mode==="practice" && state.best!==null) ? "最佳 Best "+state.best.toFixed(1)+"%" : "";
+}
+function afterChange(){
+  state.submitted=false;
+  $("result").classList.remove("show");
+  refreshSwatches();
+}
+function clearMix(){
+  state.dabs=[]; state.counts=PAINTS.map(function(){return 0;}); state.blobs=[];
+  redraw(); afterChange();
+}
+function setTarget(c){
+  state.target = c.slice();
+  clearMix();
+}
+function newPractice(){ setTarget(randomTarget()); }
+
+function feedback(mix, target){
+  var lm = rgbToLab(mix), lt = rgbToLab(target);
+  var dL = lm[0]-lt[0];
+  var Cm = Math.sqrt(lm[1]*lm[1]+lm[2]*lm[2]), Ct = Math.sqrt(lt[1]*lt[1]+lt[2]*lt[2]);
+  var tips=[];
+  if(dL > 2.5) tips.push("偏淺：可以加少少深色，例如黑、啡或者深色顏料。Too light.");
+  else if(dL < -2.5) tips.push("偏深：可以加白或者其他淺色調淡。Too dark.");
+  var da = lm[1]-lt[1], db = lm[2]-lt[2];
+  var dirs=[];
+  if(Math.abs(da) > 3) dirs.push({v:Math.abs(da), t: da>0 ? "偏紅：可以減少紅／橙，或者加少少綠同藍。Too red." : "偏綠：可以加少少紅或者減少綠。Too green."});
+  if(Math.abs(db) > 3) dirs.push({v:Math.abs(db), t: db>0 ? "偏黃：可以減少黃，或者加少少藍／紫。Too yellow." : "偏藍：可以減少藍，或者加少少黃／橙。Too blue."});
+  dirs.sort(function(a,b){return b.v-a.v;});
+  dirs.forEach(function(d){ tips.push(d.t); });
+  if(Cm - Ct > 6) tips.push("顏色太鮮：可以加少少灰或者對比色令佢冇咁鮮。Too saturated.");
+  else if(Ct - Cm > 6) tips.push("顏色太灰：可以減少黑、白、啡，多用純色。Too dull.");
+  if(!tips.length) tips.push("已經好接近！留意少少深淺同色調就可以。Very close!");
+  return tips;
+}
+function gradeOf(s){
+  if(s>=97) return "完美！Perfect 🎯";
+  if(s>=92) return "非常接近！Excellent ✨";
+  if(s>=85) return "幾好！Good 👍";
+  if(s>=72) return "接近，再調整吓。Close, keep adjusting.";
+  if(s>=55) return "有啲距離，睇吓提示。Some way off.";
+  return "差得遠，試吓換顏料。Far off, try other paints.";
+}
+function submit(){
+  if(!state.dabs.length){
+    $("result").classList.add("show");
+    $("scoreVal").textContent="—";
+    $("deVal").textContent="";
+    $("grade").textContent="先加啲顏料啦。Add some paint first.";
+    $("tips").innerHTML="";
+    $("cmpA").style.background=css(state.target); $("cmpB").style.background=css(BOARD);
+    return;
+  }
+  var m = currentMix();
+  var de = deltaE00(rgbToLab(m), rgbToLab(state.target));
+  var s = scoreFromDE(de);
+  state.submitted=true;
+  $("scoreVal").textContent = s.toFixed(1)+"%";
+  $("deVal").textContent = "ΔE "+de.toFixed(2);
+  $("grade").textContent = gradeOf(s);
+  $("cmpA").style.background=css(state.target);
+  $("cmpB").style.background=css(m);
+  var tips = de < 1.2 ? ["顏色幾乎一樣！Almost identical!"] : feedback(m, state.target);
+  $("tips").innerHTML = tips.map(function(t){ var li=document.createElement("li"); li.textContent=t; return li.outerHTML; }).join("");
+  $("result").classList.add("show");
+  if(state.mode==="practice"){
+    if(state.best===null || s>state.best){ state.best=s; try{ localStorage.setItem("cm_best_practice", String(s)); }catch(e){} }
+    refreshSwatches();
+  }
+  try{ $("result").scrollIntoView({behavior:"smooth", block:"nearest"}); }catch(e){}
+}
+
+/* palette buttons */
+var pal = $("palette");
+PAINTS.forEach(function(p, i){
+  var btn=document.createElement("button");
+  btn.type="button"; btn.className="paint"; btn.setAttribute("aria-label", p.zh+" "+p.en);
+  var jar=document.createElement("div"); jar.className="jar"; jar.style.background=css(p.rgb);
+  var s=document.createElement("span"); s.textContent=p.zh;
+  var sm=document.createElement("small"); sm.textContent=p.en;
+  btn.appendChild(jar); btn.appendChild(s); btn.appendChild(sm);
+  btn.addEventListener("click", function(){ addDab(i); });
+  pal.appendChild(btn);
+});
+
+$("undo").addEventListener("click", function(){
+  if(!state.dabs.length) return;
+  var pi=state.dabs.pop(); state.counts[pi]--;
+  state.blobs.pop();
+  redraw(); afterChange();
+});
+$("reset").addEventListener("click", clearMix);
+$("done").addEventListener("click", submit);
+$("next").addEventListener("click", function(){
+  if(state.mode==="practice") newPractice();
+  else clearMix();
+});
+function setMode(m){
+  state.mode=m;
+  $("mPractice").classList.toggle("on", m==="practice");
+  $("mCustom").classList.toggle("on", m==="custom");
+  $("customBox").classList.toggle("show", m==="custom");
+  $("next").textContent = m==="practice" ? "下一題 Next ›" : "清空再調 Clear mix";
+  if(m==="practice") newPractice(); else applyHex();
+}
+function applyHex(){
+  var c = parseHex($("hexIn").value);
+  if(!c){ $("hexIn").style.borderColor="#c8553d"; return; }
+  $("hexIn").style.borderColor="";
+  $("hexIn").value = hex(c);
+  $("picker").value = hex(c).toLowerCase();
+  setTarget(c);
+}
+$("mPractice").addEventListener("click", function(){ setMode("practice"); });
+$("mCustom").addEventListener("click", function(){ setMode("custom"); });
+$("hexGo").addEventListener("click", applyHex);
+$("hexIn").addEventListener("keydown", function(e){ if(e.key==="Enter") applyHex(); });
+$("picker").addEventListener("input", function(){ $("hexIn").value=this.value.toUpperCase(); applyHex(); });
+
+window.addEventListener("resize", resize);
+
+// expose for testing
+window.__cm = { state:state, mixCounts:mixCounts, rgbToLab:rgbToLab, deltaE00:deltaE00, scoreFromDE:scoreFromDE, PAINTS:PAINTS };
+
+resize();
+newPractice();
+})();
+</script>
+</body>
+</html>
