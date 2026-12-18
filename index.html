@@ -345,15 +345,20 @@ canvas.addEventListener("pointerdown", function(e){
 canvas.addEventListener("pointermove", function(e){
   if(!stirring) return;
   var p = pos(e);
-  var dx=p.x-last.x, dy=p.y-last.y, d=Math.sqrt(dx*dx+dy*dy);
+  // Interpolate from the stroke start of this move. Updating `last` inside the
+  // loop made each step measure from the point just drawn, so the brush ran
+  // away and the stamp count exploded until the page froze.
+  var start = last || p;
+  var dx=p.x-start.x, dy=p.y-start.y, d=Math.sqrt(dx*dx+dy*dy);
   var step = brushRadius()*0.35;
   var n = Math.max(1, Math.ceil(d/step));
+  if(n > 48) n = 48;
   for(var i=1;i<=n;i++){
-    var x=last.x+dx*i/n, y=last.y+dy*i/n;
-    var prev = last;
+    var x=start.x+dx*i/n, y=start.y+dy*i/n;
     stamp(x,y);
     last={x:x,y:y};
   }
+  last = {x:p.x, y:p.y};
   e.preventDefault();
 });
 function endStir(){ stirring=false; }
